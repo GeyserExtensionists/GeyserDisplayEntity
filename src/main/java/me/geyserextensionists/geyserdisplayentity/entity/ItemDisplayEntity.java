@@ -95,7 +95,7 @@ public class ItemDisplayEntity extends SlotDisplayEntity implements Tickable {
         DataComponents components = stack.getDataComponentsPatch();
         ResolvableProfile profile = stack.getId() == Items.PLAYER_HEAD.javaId() && components != null
                 ? components.get(DataComponentTypes.PROFILE) : null;
-        if (profile != null) {
+        if (profile != null && isPlainHead(components)) {
             showHead(profile);
             this.item = ItemData.AIR;
             updateMainHand(session);
@@ -227,6 +227,16 @@ public class ItemDisplayEntity extends SlotDisplayEntity implements Tickable {
             head.despawnEntity();
             head = null;
         }
+    }
+
+    /**
+     * False for a head that Java draws with a resource pack model instead of the skin, and when the config hides heads.
+     * Both go through the usual mappings and hide options.
+     */
+    private static boolean isPlainHead(DataComponents components) {
+        return components.get(DataComponentTypes.CUSTOM_MODEL_DATA) == null
+                && components.get(DataComponentTypes.ITEM_MODEL) == null
+                && !GeyserDisplayEntity.getExtension().getConfigManager().getHideTypes().contains("minecraft:player_head");
     }
 
     /**
