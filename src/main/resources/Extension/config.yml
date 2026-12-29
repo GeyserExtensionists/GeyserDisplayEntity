@@ -19,6 +19,9 @@ hide-types:
 hide-custom-types:
   - "minecraft:leather_horse_armor"
 
+# Hide vanilla items that no mapping covers. A plugin can still show single displays, whatever these three options say,
+# by putting "geyserdisplayentity:show" in the custom data (or persistent data container) of the displayed item.
+# Its value is an extra rotation in degrees, "x,y,z", or empty for none.
 hide-unmapped-vanilla-displays: true
 
 settings:

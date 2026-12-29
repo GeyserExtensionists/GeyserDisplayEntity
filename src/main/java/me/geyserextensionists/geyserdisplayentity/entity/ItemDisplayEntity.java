@@ -7,6 +7,7 @@ import me.geyserextensionists.geyserdisplayentity.util.DeltaUtils;
 import me.geyserextensionists.geyserdisplayentity.util.FileConfiguration;
 import org.cloudburstmc.math.imaginary.Quaternionf;
 import org.cloudburstmc.math.vector.Vector3f;
+import org.cloudburstmc.nbt.NbtMap;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityDataTypes;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ContainerId;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ItemData;
@@ -40,11 +41,15 @@ public class ItemDisplayEntity extends SlotDisplayEntity implements Tickable {
     private static final String DEFAULT_SKIN = "http://textures.minecraft.net/texture/31f477eb1a7beee631c2ca64d06f8f68fa93a3386d04452ab27f43acdf1b60cb";
     // Where Java draws a player_head in an item display: an 8 px cube whose bottom is half a block below the origin
     private static final float HEAD_CENTRE_Y = -0.25f;
+    // Custom data a plugin can put on an item to have its display shown whatever the hide options say
+    private static final String SHOW_KEY = "geyserdisplayentity:show";
 
     private DisplayType displayType = DisplayType.NONE;
     private Byte color;
     private boolean custom = false;
     private boolean needHide = false;
+    private boolean marked = false;
+    private boolean markRotated = false;
 
     private ResolvableProfile headProfile;
     private String headSkin;
@@ -119,6 +124,12 @@ public class ItemDisplayEntity extends SlotDisplayEntity implements Tickable {
             }
         }
 
+        String mark = showMark(data);
+        marked = mark != null;
+        Vector3f markRotation = parseRotation(mark);
+        if (markRotated && markRotation == null) applyMappingTransform(Vector3f.ZERO, Vector3f.ZERO);
+        markRotated = markRotation != null;
+
         String type = session.getItemMappings().getMapping(stack.getId()).getJavaItem().javaIdentifier().toString();
 
         boolean mappingApplied = false;
@@ -167,7 +178,8 @@ public class ItemDisplayEntity extends SlotDisplayEntity implements Tickable {
         boolean forceHiddenCustomType = cfg.getHideCustomTypes().contains(javaID);
         boolean unmappedVanilla = cfg.isHideUnmappedVanilla() && !custom && !mappingApplied;
 
-        boolean hidden = (hiddenByType && !custom) || forceHiddenCustomType || unmappedVanilla;
+        boolean hidden = !marked && ((hiddenByType && !custom) || forceHiddenCustomType || unmappedVanilla);
+        if (markRotated) applyMappingTransform(markRotation, Vector3f.ZERO);
 
         if (cfg.isLogDisplays()) {
             GeyserDisplayEntity.getExtension().logger().info("ItemDisplay java=" + javaID
@@ -194,6 +206,30 @@ public class ItemDisplayEntity extends SlotDisplayEntity implements Tickable {
         }
 
         updateMainHand(session);
+    }
+
+    /**
+     * The {@link #SHOW_KEY} string in the item's custom data, or null when the item isn't marked. Bukkit plugins write
+     * it in the item's persistent data container, everything else straight in the custom data.
+     */
+    private static String showMark(DataComponents data) {
+        NbtMap customData = data == null ? null : data.get(DataComponentTypes.CUSTOM_DATA);
+        if (customData == null) return null;
+        if (customData.get(SHOW_KEY) instanceof String mark) return mark;
+        return customData.get("PublicBukkitValues") instanceof NbtMap values && values.get(SHOW_KEY) instanceof String mark ? mark : null;
+    }
+
+    /**
+     * @param text "x,y,z" in degrees; anything else gives null
+     */
+    private static Vector3f parseRotation(String text) {
+        String[] parts = text == null ? new String[0] : text.split(",");
+        if (parts.length != 3) return null;
+        try {
+            return Vector3f.from(Float.parseFloat(parts[0]), Float.parseFloat(parts[1]), Float.parseFloat(parts[2]));
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     private void showHead(ResolvableProfile profile) {
@@ -345,7 +381,8 @@ public class ItemDisplayEntity extends SlotDisplayEntity implements Tickable {
         ItemData helmet = ItemData.AIR; // TODO
         ItemData chest = item;
 
-        if (custom && (config == null || !config.getBoolean("hand"))) {
+        // Marked items always go to the hand: in the armor slot an attachable ignores the display's scale and rotation
+        if (custom && !marked && (config == null || !config.getBoolean("hand"))) {
             MobArmorEquipmentPacket armorEquipmentPacket = new MobArmorEquipmentPacket();
             armorEquipmentPacket.setRuntimeEntityId(geyserId);
             armorEquipmentPacket.setHelmet(helmet);
